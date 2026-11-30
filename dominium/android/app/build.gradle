@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'pl.dominium.gra'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'pl.dominium.gra'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+    }
+    signingConfigs {
+        release { storeFile file('dominium.keystore'); storePassword 'dominium2026'; keyAlias 'dominium'; keyPassword 'dominium2026' }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.release }
+        debug { signingConfig signingConfigs.release }
+    }
+    sourceSets { main { assets.srcDirs = ['../../web/dist'] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
