@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+// The release signing key is NOT kept in the repository (it is public). Put the keystore and a
+// keystore.properties file (storeFile, storePassword, keyAlias, keyPassword) into android/signing/
+// - that folder is git-ignored. Without it the APK is signed with the local debug key.
+def signProps = new Properties()
+def signFile = rootProject.file('signing/keystore.properties')
+if (signFile.exists()) signFile.withInputStream { signProps.load(it) }
+
+android {
+    namespace 'pl.malazan.wojny'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'pl.malazan.wojny'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+    }
+    signingConfigs {
+        if (signFile.exists()) {
+            release {
+                storeFile rootProject.file('signing/' + signProps['storeFile'])
+                storePassword signProps['storePassword']
+                keyAlias signProps['keyAlias']
+                keyPassword signProps['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signFile.exists() ? signingConfigs.release : signingConfigs.debug }
+        debug { if (signFile.exists()) signingConfig signingConfigs.release }
+    }
+    sourceSets { main { assets.srcDirs = ['../../web/dist'] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

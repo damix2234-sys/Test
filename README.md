@@ -1,4 +1,5 @@
 # Test
 Próba 
 
-- [`dominium/`](dominium) – **Dominium**, turowa wielka strategia na Androida (aktualny projekt).
+- [`malazan/`](malazan) – **Księga Poległych**, turowa strategia w świecie Malazańskiej Księgi Poległych na Androida (aktualny projekt).
+- [`dominium/`](dominium) – **Dominium**, turowa wielka strategia na Androida.

@@ -6,3 +6,6 @@ node_modules/
 dominium/data/raw/
 malazan/data/raw/
 malazan/data/preview.png
+
+# Malazan: Android signing key stays out of the (public) repository
+malazan/android/signing/
