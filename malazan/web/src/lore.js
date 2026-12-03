@@ -648,3 +648,9 @@ export const MIXES = {
   pyl: { malazan: { mal_mar: 38, mal_hvy: 22, mal_inf: 16, mal_khu: 10, mal_sap: 9, mal_xbow: 3, mal_mag: 2 }, edur: { edu_war: 70, edu_con: 20, edu_kris: 10 } },
   okaleczony: { malazan: { mal_mar: 38, mal_hvy: 22, mal_inf: 16, mal_khu: 10, mal_sap: 9, mal_xbow: 3, mal_mag: 2 } },
 };
+
+// grammatical gender of the heroes – Polish verbs and adjectives agree with it: the women of the saga take the feminine
+// forms, the pairs and groups (Nil and Nether, the K’ell Hunters, the Pure, Sag’Churok and Gunth Mach) the plural
+const FEM = new Set(['tattersail', 'lorn', 'tavore', 'lostara', 'sinn', 'krughava', 'korlat', 'silverfox', 'vorcan', 'shaik', 'shaik2', 'unnutal', 'bivatt', 'abrastal']);
+const PLUR = new Set(['nilnether', 'kellhunters', 'pure', 'kchain_guard']);
+export function hform(key, m, f, p = m) { return PLUR.has(key) ? p : FEM.has(key) ? f : m; }

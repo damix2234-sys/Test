@@ -1,6 +1,6 @@
 # Księga Poległych
 
-Turowa strategia na Androida: podbój kontynentów w świecie **Malazańskiej Księgi Poległych**.
+Strategia na Androida, w której czas płynie (z pauzą i przyspieszaniem): podbój kontynentów w świecie **Malazańskiej Księgi Poległych**.
 
 *Na podstawie cyklu „Malazańska Księga Poległych” Stevena Eriksona; świat stworzony przez Stevena Eriksona i Iana C. Esslemonta.*
 
@@ -8,7 +8,59 @@ Projekt jest niezależny od innych gier w tym repozytorium.
 
 **Pobierz APK:** [`release/KsiegaPoleglych.apk`](release/KsiegaPoleglych.apk) (Android 7.0 lub nowszy, układ pionowy i poziomy).
 
-## Co jest w wersji 0.1
+## Nowe w wersji 0.2: czas rzeczywisty
+
+### Czas
+- **Gra ciągła:** czas płynie sam, a z nim mijają miesiące. Przy tempie 1× miesiąc trwa 4 minuty.
+- **Tempo:** ¼×, ½×, 1×, 2×, 4×, 8× albo 16× (wtedy miesiąc trwa 15 sekund).
+- **Pauza:** zatrzymuje czas. Rozkazy można wydawać także w czasie pauzy.
+- **Następny miesiąc:** przewija czas od razu do początku kolejnego miesiąca i pokazuje raport z tego, co się wydarzyło.
+- Gdy otwarte jest okno dialogowe, czas stoi.
+
+### Marsz po drogach
+- Armia wyrusza jako kolumna i maszeruje po drogach łączących środki prowincji. Marsz widać na mapie: znacznik armii przesuwa się, a przed nim biegnie przerywana linia trasy.
+- Marsz do sąsiedniej prowincji trwa zależnie od odległości (przy tempie 1×):
+  - zwykle od 1 do 3 minut;
+  - najkrótsze odcinki kilkadziesiąt sekund;
+  - najdłuższe, zwłaszcza przeprawy morskie, najwyżej 5 minut.
+- Dalsza trasa to suma odcinków.
+- Tempo kolumny wyznacza jej najwolniejszy oddział:
+  - jazda 135%, latający 140%;
+  - ciężka piechota 85%, saperzy i pospolite ruszenie 90%.
+- **Celem marszu może być:**
+  - prowincja (własna, sojusznicza albo wroga – wtedy szturm);
+  - dowolny punkt na drodze – armia dochodzi tam, zatrzymuje się i czeka;
+  - inna armia (dołączenie albo atak);
+  - trwająca bitwa (posiłki).
+- **Rozkazy dla armii w polu:**
+  - 🧭 Nowy cel – także dla części wojsk (kolumna się dzieli);
+  - ✋ Stój – armia staje w miejscu, nawet w połowie drogi;
+  - 🏠 Do prowincji – powrót do najbliższej własnej prowincji.
+- Dwie armie, które staną w tym samym miejscu, łączą się w jedną.
+- Rekruci szkolą się minutę, zanim mogą wymaszerować.
+- Wojska, które właśnie walczyły albo zdobyły prowincję, mogą z niej znowu wyruszyć dopiero po minucie odpoczynku.
+
+### Mgła wojny
+- Po wyborze frakcji widzisz tylko armie:
+  - w swoich prowincjach i w prowincjach sojuszników;
+  - w prowincjach, w których stoją lub przez które maszerują Twoje armie;
+  - w bitwach, w których bierzesz udział.
+- Siły w pozostałych prowincjach są nieznane („?”). Poznasz je, gdy dojdzie do walki albo gdy Twoja armia wejdzie na daną prowincję.
+- Gdy wroga armia wkracza na Twoje ziemie, dostajesz ostrzeżenie.
+- Frakcje komputera nie są ograniczone mgłą wojny.
+
+### Bitwy trwające dwie minuty
+- Gdy wrogie armie się spotkają (na drodze albo pod murami prowincji), zaczyna się bitwa, która trwa 2 minuty czasu gry.
+- **Panel bitwy pokazuje przebieg starcia:**
+  - zegar do końca bitwy i pasek przewagi;
+  - skład obu stron i straty każdego oddziału;
+  - bohaterów i kronikę walki.
+- Panel można **zwinąć** do małego znacznika z zegarem i w tym czasie grać dalej.
+- **➕ Posiłki:** lista Twoich prowincji i armii, ułożona według czasu dojścia, z oznaczeniem, które zdążą przed końcem bitwy. Posiłki z innych regionów dołączają do walki, gdy dotrą na miejsce.
+- **🏳️ Odwrót:** wycofuje Twoje wojska z bitwy kosztem dziesiątej części oddziałów.
+- Po bitwie panel pokazuje wynik: straty, końcowy skład stron i los bohaterów.
+
+## Co jest w grze
 
 ### Kampania
 Dziesięć rozdziałów, po jednym na każdy tom sagi. W każdym rozdziale wybierasz frakcję: łącznie są 34 kombinacje rozdziału i frakcji.
@@ -33,7 +85,7 @@ Każdy rozdział ma:
 
 ### Mapa
 - Układ kontynentów, miast i krain zgodny z kanoniczną mapą świata Malazańskiej Księgi Poległych.
-- 613 prowincji i 478 nazwanych miejsc.
+- 613 prowincji i 478 nazwanych miejsc, połączonych siecią dróg i szlaków morskich.
 - Ukształtowanie terenu wpływa na bitwy: góry, pogórza, pustynie, odhany, lasy, dżungle, bagna, lody i rzeki.
 - Obszary otataralu, na których magia nie działa.
 
@@ -45,7 +97,7 @@ Każdy rozdział ma:
   - Domena Pannionu i Armia Apokalipsy (Wicher);
   - Tiste Edur i Królestwo Letheru;
   - T’lan Imass, Forkrul Assail i wiele innych.
-- 85 kanonicznych bohaterów: dowódcy, magowie, skrytobójcy i intryganci. Bohaterowie wzmacniają armię, mogą zostać ranni albo polec, a niektórzy powracają.
+- 85 kanonicznych bohaterów: dowódcy, magowie, skrytobójcy i intryganci. Bohaterowie maszerują z armiami i wzmacniają je, mogą zostać ranni albo polec, a niektórzy powracają.
 - Magia grot (warrenów):
   - Uderzenie grotą;
   - Podróż grotą;
@@ -64,23 +116,23 @@ Każdy rozdział ma:
   - Szare Hełmy;
   - K’Chain Che’Malle.
 - **Klasy:** piechota, ciężka piechota, wojownicy, strzelcy, jazda, saperzy, magowie, elita, hordy, latający i potwory.
-  - Każda klasa ma inny atak, obronę, koszt i żołd oraz własne premie, np.:
+  - Każda klasa ma inny atak, obronę, koszt, żołd i tempo marszu oraz własne premie, np.:
     - jazda na równinach;
     - strzelcy w górach i lasach;
     - saperzy przy szturmie miast;
     - magowie, osłabiani przez otataral.
 - **Oznaczenia na mapie:** każda armia nosi herb swojej frakcji (np. skrzyżowane miecze Imperium, księżyc Andii, płomień Darujhistanu, młot Brooda) oraz ikonę klasy głównego oddziału.
+  - Armia w marszu ma proporzec wskazujący kierunek, armia stojąca na drodze – kwadratową flagę, a armia w odwrocie – przerywaną ramkę.
   - Gwiazdka oznacza bohatera w armii.
-  - Gdy znaczników jest dużo, rozsuwają się, a cienka linia prowadzi do ich prowincji.
-- **Rekrutacja:** wybierasz rodzaj oddziału. Ruch i atak to suwak dla każdego rodzaju wojsk.
-- **Raport z bitwy:** pokazuje skład obu stron, straty każdego oddziału i los bohaterów.
+  - Gdy znaczników jest dużo, rozsuwają się, a cienka linia prowadzi do ich miejsca.
+- **Rekrutacja:** wybierasz rodzaj oddziału. Przy wymarszu i ataku ustawiasz suwakiem liczbę żołnierzy każdego rodzaju.
 - **Umocnienia:** trzy poziomy murów, każdy daje +20% obrony.
 
 ### Reszta
-- **Gospodarka:** złoto, pobór i żołd.
+- **Gospodarka:** złoto, pobór i żołd rozliczane co miesiąc.
 - **Dyplomacja:** wojny, pokój, rozejmy, sojusze i wezwania sojuszników.
 - **Talia Smoków:** co pięć miesięcy odkrywa się karta, która pomaga albo szkodzi wybranej frakcji.
-- **Sztuczna inteligencja** prowadzi wszystkie frakcje.
+- **Sztuczna inteligencja** prowadzi wszystkie pozostałe frakcje: raz w miesiącu zajmuje się dyplomacją, rekrutacją, murami i magią, a co pół minuty czasu gry wydaje rozkazy armiom (ataki, obrona zagrożonych prowincji, posiłki dla bitew).
 - **Trzy poziomy trudności:**
   - Łatwy: 3 miesiące spokoju na starcie;
   - Normalny;
@@ -88,35 +140,47 @@ Każdy rozdział ma:
 - **Pozostałe:**
   - kronika świata;
   - kodeks wiedzy o świecie;
-  - automatyczny zapis gry.
+  - automatyczny zapis gry co minutę i przy wyjściu z aplikacji; wczytana gra startuje z zatrzymanym czasem.
 
+<p>
+<img src="docs/mapa.jpg" width="200" alt="Armie maszerujące po drogach">
+<img src="docs/wymarsz.jpg" width="200" alt="Wybór celu marszu na sieci dróg">
+<img src="docs/atak.jpg" width="200" alt="Atak w mgle wojny">
+<img src="docs/armia.jpg" width="200" alt="Panel armii w marszu">
+</p>
+<p>
+<img src="docs/bitwa.jpg" width="200" alt="Bitwa trwająca dwie minuty">
+<img src="docs/raport.jpg" width="200" alt="Wynik bitwy">
+<img src="docs/prowincja.jpg" width="200" alt="Prowincja i jej wojska">
+<img src="docs/rekrutacja.jpg" width="200" alt="Rekrutacja">
+</p>
 <p>
 <img src="docs/menu.jpg" width="200" alt="Menu">
 <img src="docs/rozdzialy.jpg" width="200" alt="Rozdziały">
-<img src="docs/mapa.jpg" width="200" alt="Mapa z herbami armii">
-<img src="docs/prowincja.jpg" width="200" alt="Prowincja i jej wojska">
 </p>
 <p>
-<img src="docs/rekrutacja.jpg" width="200" alt="Rekrutacja">
-<img src="docs/atak.jpg" width="200" alt="Atak">
-<img src="docs/raport.jpg" width="200" alt="Raport z bitwy">
-</p>
-<p>
-<img src="docs/poziomo.jpg" width="420" alt="Układ poziomy">
-<img src="docs/frakcja.jpg" width="420" alt="Karta frakcji">
+<img src="docs/poziomo.jpg" width="420" alt="Układ poziomy z panelem bitwy">
+<img src="docs/frakcja.jpg" width="420" alt="Karta frakcji w mgle wojny">
 </p>
 
 ## Sterowanie
 - **Mapa:** przeciągasz jednym palcem, przybliżasz dwoma.
-- **Prowincja:** dotknięcie otwiera szczegóły i akcje (Rekrutuj, Przesuń / atakuj, Czary, Zamach, Umocnij).
-- **Oddziały:** dotknięcie oddziału w prowincji lub w oknie bitwy otwiera jego kartę: opis, klasę, atak, obronę i koszt.
+- **Prowincja:** dotknięcie otwiera szczegóły i akcje.
+  - Własna: Rekrutuj, 🧭 Wymarsz, Czary, Zamach, Umocnij.
+  - Obca: ⚔️ Atakuj – gra proponuje armie i prowincje, które dotrą najszybciej.
+- **Wymarsz:** po naciśnięciu „🧭 Wymarsz” na mapie pojawiają się drogi. Dotknij celu: prowincji, dowolnego miejsca na drodze, armii albo bitwy. W oknie wymarszu wybierasz żołnierzy i bohaterów i widzisz czas marszu.
+- **Armia:** dotknięcie znacznika armii otwiera jej panel: skład, cel, czas do celu i rozkazy (🧭 Nowy cel, ✋ Stój, 🏠 Do prowincji).
+- **Bitwa:** dotknięcie znacznika bitwy (skrzyżowane miecze z zegarem) albo jej małego znacznika pod górnym paskiem otwiera panel bitwy.
+- **Oddziały:** dotknięcie oddziału w prowincji, w armii albo w panelu bitwy otwiera jego kartę: opis, klasę, atak, obronę, koszt i tempo marszu.
 - **Dolny pasek:**
   - 🤝 dyplomacja;
   - ⭐ bohaterowie;
   - 🎯 cel rozdziału;
   - 🗺️ tryb mapy;
-  - ☰ menu;
-  - **Koniec miesiąca**.
+  - ☰ menu (m.in. włączanie i wyłączanie samoczynnego otwierania panelu bitwy);
+  - pauza / wznowienie czasu;
+  - tempo czasu;
+  - ⏭ **Następny miesiąc**.
 - **Przycisk „Wstecz”** zamyka kolejno okna i panele.
 
 ## Budowanie
@@ -128,6 +192,9 @@ python3 tools/build_world.py      # pobiera mapę referencyjną do data/raw/ (ni
 # gra
 cd web && npm install && npm run build
 
+# symulacja równowagi: każdy rozdział rozgrywany przez samą sztuczną inteligencję przez 40 miesięcy
+npm run sim -- [rozdział] [liczba prób]
+
 # APK
 cd ../android && ./gradlew assembleRelease
 ```
@@ -137,9 +204,10 @@ cd ../android && ./gradlew assembleRelease
 - Nową wersję da się zainstalować na starą (z zachowaniem zapisów) tylko wtedy, gdy podpisano ją tym samym kluczem.
 
 **Kod gry** jest w `web/src`:
-- `map.js`: renderer WebGL, napisy i znaczniki armii;
-- `game.js`: zasady, bitwy, gospodarka i zapisy;
-- `ai.js`: sztuczna inteligencja;
+- `map.js`: renderer WebGL, napisy, znaczniki armii, drogi, trasy marszu i znaczniki bitew;
+- `game.js`: zasady, gospodarka, dyplomacja i zapisy;
+- `field.js`: czas rzeczywisty – zegar, kolumny na drogach, bitwy z posiłkami i odwrotem, szkolenie rekrutów i mgła wojny;
+- `ai.js`: sztuczna inteligencja (plany miesięczne i rozkazy dla armii);
 - `ui.js`: interfejs;
 - `lore.js`: frakcje, bohaterowie, oddziały, rozdziały, karty i kodeks;
 - `emblems.js`: herby i ikony klas.

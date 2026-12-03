@@ -1,7 +1,9 @@
-// Headless balance test: every chapter is played by the AI alone for 40 months; prints who reaches their goal and when.
+// Headless balance test: every chapter is played by the AI alone for 40 months of the real-time clock (each month is
+// simulated second by second: marches, battles, the AI's tactics every 30 s and its monthly plans); prints who reaches
+// their goal and when.
 import fs from 'fs';
 import { Game } from '../src/game.js';
-import { runAI } from '../src/ai.js';
+import { runAI, aiTactics } from '../src/ai.js';
 import { CHAPTERS } from '../src/lore.js';
 
 const data = JSON.parse(fs.readFileSync(new URL('../src/data/map.json', import.meta.url)));
@@ -16,6 +18,7 @@ for (const ch of CHAPTERS) {
     const G = new Game(data, 1000 + r);
     G.newGame(ch.id, ch.playable[0], 777 + r * 13);
     G.player = G.INACTIVE;            // everybody is run by the AI
+    G.ai = { month: runAI, tactics: aiTactics };
     const res = {};
     const stats = t => ch.playable.concat(Object.keys(ch.armies).filter(f => !ch.playable.includes(f))).map(f => {
       const k = G.fidx[f]; const e = G.economy(k);
@@ -23,7 +26,7 @@ for (const ch of CHAPTERS) {
     }).join(' ');
     const lines = [`m0 ${stats()}`];
     for (let m = 0; m < MONTHS; m++) {
-      runAI(G); G.endTurnEconomy(); G.runEvents(); G.drawCard();
+      G.skipMonth(); G.pending = []; G.offers = [];
       for (const f of ch.playable) {
         if (res[f]) continue;
         const s = G.goalStatus(G.fidx[f]).state;

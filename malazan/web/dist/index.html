@@ -36,10 +36,24 @@ canvas { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; hei
 #bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; gap: 6px; align-items: center;
   padding: 10px 8px calc(env(safe-area-inset-bottom) + 10px); background: linear-gradient(0deg, rgba(10, 8, 6, .96), rgba(10, 8, 6, .62) 75%, transparent); }
 #bottom .spacer { flex: 1; }
-#bEnd { white-space: nowrap; } #bEnd .short { display: none; }
-@media (max-width: 440px) { #bEnd .full { display: none; } #bEnd .short { display: inline; } }
+#bEnd { white-space: nowrap; }
 #bottom .lbl { display: none; }
 @media (min-width: 640px) { #bottom .lbl { display: inline; } }
+/* time controls: pause, speed, next month */
+.tctl { display: flex; gap: 5px; align-items: center; }
+#tPause { min-width: 42px; } #tSpeed { min-width: 46px; font-variant-numeric: tabular-nums; }
+#speeds { position: fixed; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 64px); z-index: 8; display: flex; gap: 5px; align-items: center; flex-wrap: wrap;
+  justify-content: flex-end; max-width: calc(100vw - 16px); background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 7px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+#speeds span { color: var(--mut); font-size: 13px; margin: 0 4px; }
+@media (max-width: 420px) { #bottom { gap: 4px; padding-left: 6px; padding-right: 6px; } #bottom .btn.small { padding: 0 8px; } .tctl { gap: 4px; } #tPause, #tSpeed { min-width: 0; } }
+@media (max-width: 340px) { #bottom .btn.small { padding: 0 6px; } }
+.chip.clock { position: relative; padding-bottom: 6px; }
+.chip.clock small { font-size: 12px; }
+.chip.clock .mbar { position: absolute; left: 8px; right: 8px; bottom: 2px; height: 3px; border-radius: 2px; background: rgba(255, 240, 210, .13); overflow: hidden; }
+.chip.clock .mbar i { display: block; height: 100%; width: 0; background: var(--gold); }
+.chip.clock.paused { border-color: var(--gold); animation: blink 1.6s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .55; } }
 /* sheets */
 .sheet { position: fixed; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 70px); z-index: 6; max-width: 560px; margin: 0 auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; box-shadow: 0 10px 40px rgba(0, 0, 0, .55);
@@ -101,6 +115,26 @@ canvas { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; hei
 .hchip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 9px; background: rgba(240, 200, 110, .1);
   border: 1px solid rgba(240, 200, 110, .28); font-size: 13px; font-weight: 600; cursor: pointer; }
 .hchip.wnd { opacity: .6; } .hchip.enemy { background: rgba(200, 80, 60, .12); border-color: rgba(220, 110, 90, .35); }
+/* battle panel (not modal: time runs, the map stays usable) and the buttons of minimised battles */
+#battle { position: fixed; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 70px); z-index: 7; max-width: 560px; margin: 0 auto; max-height: 58vh;
+  overflow-y: auto; background: var(--panel2); border: 1px solid #b9573d; border-radius: 16px; padding: 10px 12px 12px; box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
+#battle header { display: flex; align-items: center; gap: 8px; }
+#battle header b { font: 700 17px Georgia, serif; flex: 1; min-width: 0; }
+#battle .x { margin-left: 0; }
+.bclock { font: 700 16px system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--gold2); background: rgba(255, 240, 210, .07); border-radius: 8px; padding: 2px 8px; }
+.bstr { display: flex; height: 9px; border-radius: 6px; overflow: hidden; margin: 8px 0 4px; background: #333; }
+.bstr i { display: block; height: 100%; transition: width .4s; }
+.bside.me { box-shadow: inset 0 0 0 1px var(--gold); }
+.blog { font-size: 12.5px; color: var(--mut); background: rgba(0, 0, 0, .2); border-radius: 10px; padding: 5px 8px; margin-top: 6px; }
+.blog div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bchips { position: fixed; right: 8px; top: calc(env(safe-area-inset-top) + 60px); z-index: 6; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.bchip { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; background: rgba(78, 16, 10, .95);
+  border: 1px solid #e58d72; color: var(--txt); font: 700 13px system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); }
+.bchip span { color: var(--gold2); font-variant-numeric: tabular-nums; }
+#mbox .item .eta { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+@media (orientation: landscape) and (max-height: 560px) {
+  #battle { left: auto; right: 8px; width: min(42vw, 400px); top: calc(env(safe-area-inset-top) + 50px); bottom: calc(env(safe-area-inset-bottom) + 64px); max-height: none; margin: 0; }
+}
 /* banner */
 #banner { position: fixed; top: calc(env(safe-area-inset-top) + 58px); left: 50%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: 94vw;
   background: var(--panel2); border: 1px solid var(--gold); border-radius: 12px; padding: 7px 8px 7px 12px; display: flex; gap: 10px; align-items: center; }
@@ -189,14 +223,21 @@ input[type=range] { width: 100%; accent-color: var(--gold); height: 32px; }
   <button class="btn small" id="bMode" title="Rodzaj mapy">🗺️</button>
   <button class="btn small" id="bMenu" title="Menu">☰</button>
   <div class="spacer"></div>
-  <button class="btn primary" id="bEnd"><span class="full">Koniec miesiąca</span><span class="short">Dalej</span> ▶</button>
+  <div class="tctl">
+    <button class="btn small" id="tPause" title="Zatrzymaj czas"></button>
+    <button class="btn small" id="tSpeed" title="Tempo czasu">1×</button>
+    <button class="btn small primary" id="bEnd" title="Od razu do następnego miesiąca"><svg viewBox="0 0 16 12" width="17" height="14" aria-hidden="true"><path d="M1 1.3v9.4l6-4.7zM7.4 1.3v9.4l6-4.7z" fill="currentColor"/><rect x="13.6" y="1.3" width="1.8" height="9.4" rx=".5" fill="currentColor"/></svg><span class="lbl"> Następny miesiąc</span></button>
+  </div>
 </div>
+<div id="speeds" class="hidden"></div>
 <div id="banner" class="hidden"></div>
 <div id="sheet" class="sheet hidden"></div>
 <div id="side" class="hidden"></div>
+<div id="battle" class="hidden"></div>
+<div id="bchips"></div>
 <div id="toasts"></div>
 <div id="modal" class="hidden"><div class="box" id="mbox"></div></div>
-<div id="busy" class="hidden"><span>Ruchy innych frakcji…</span></div>
+<div id="busy" class="hidden"><span>Mija miesiąc…</span></div>
 
 <div id="chapters" class="hidden"></div>
 <div id="menu">

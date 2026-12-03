@@ -157,6 +157,7 @@ export class MapView {
     this.cx = (X0 + X1) / 2; this.cy = (Y0 + Y1) / 2; this.zoom = 1;   // zoom = screen pixels per map unit (css px)
     this.dirty = true; this.sel = -1;
     this.labels = []; this.badges = []; this.places = []; this.active = null; this.mapMode = 'pol';
+    this.routes = []; this.battles = []; this.roads = null; this.hits = []; this.anim = 0; this.odirty = false;
     this.areas = this.computeAreas();
     this.resize();
   }
@@ -250,12 +251,25 @@ export class MapView {
     this.renderID();
     this.renderer.render(this.compScene, this.camera);
     this.drawOverlay();
-    this.dirty = false;
+    this.dirty = false; this.odirty = false;
   }
 
   // ---------- labels, towns & badges (2D canvas)
-  setLabels(labels) { this.labels = labels; this.dirty = true; }     // [{text, x, y, size(map units)}]
-  setBadges(badges) { this.badges = badges; this.dirty = true; }     // [{x, y, text, color, mine, hero, f (faction index), cls}]
+  // overlay-only changes redraw the 2D canvas without the WebGL passes
+  setLabels(labels) { this.labels = labels; this.odirty = true; }     // [{text, x, y, size(map units)}]
+  // [{kind: 'gar' | 'col', prov | id, x, y, text, color, mine, hero, wounded, f (faction index), cls, state, dir, sel}]
+  setBadges(badges) { this.badges = badges; this.odirty = true; }
+  setRoutes(routes) { this.routes = routes; this.odirty = true; }    // [{pts: [[x, y], ...], sel, rout}] marching orders of own columns
+  setBattles(list) { this.battles = list; this.odirty = true; }      // [{id, x, y, frac (time left), mine, done}]
+  setRoads(segs) { this.roads = segs; this.odirty = true; }          // [[x0, y0, x1, y1, sea], ...] or null
+  // what is under a tap: a battle marker, a column or a garrison badge (topmost first)
+  hitTest(sx, sy) {
+    for (let i = this.hits.length - 1; i >= 0; i--) {
+      const h = this.hits[i];
+      if (h.r ? Math.hypot(sx - h.cx, sy - h.cy) <= h.r : sx >= h.x0 && sx <= h.x1 && sy >= h.y0 && sy <= h.y1) return h;
+    }
+    return null;
+  }
   // pictures used on the army badges: one heraldic shield per faction and one icon per unit class (SVG strings)
   setIcons(shields, classes) {
     const load = svg => { const im = new Image(); im.onload = () => { this.dirty = true; }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); return im; };
@@ -275,7 +289,7 @@ export class MapView {
     this._spots.set(key, out);
     return out;
   }
-  setPlaces(places, active) { this.places = places; this.active = active; this.dirty = true; }  // [[name,x,y,kind,imp,prov]]
+  setPlaces(places, active) { this.places = places; this.active = active; this.odirty = true; }  // [[name,x,y,kind,imp,prov]]
   drawOverlay() {
     const ctx = this.ctx, d = this.dpr, z = this.zoom;
     ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -284,21 +298,53 @@ export class MapView {
     const taken = [];
     const free = (x0, y0, x1, y1) => { for (const r of taken) if (x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]) return false; return true; };
     const showBadges = z >= 6.5;
+    const off = (x, y, m) => x < -m || x > this.w + m || y < -m || y > this.h + m;
+    this.hits = [];
+    // the road network (while choosing where to march): links between province centres, sea crossings dashed
+    if (this.roads && z >= 3) {
+      ctx.lineWidth = z >= 8 ? 1.6 : 1.1;
+      for (const [x0, y0, x1, y1, sea] of this.roads) {
+        const [a, b] = this.mapToScreen(x0, y0), [c, e] = this.mapToScreen(x1, y1);
+        if (Math.max(a, c) < -5 || Math.min(a, c) > this.w + 5 || Math.max(b, e) < -5 || Math.min(b, e) > this.h + 5) continue;
+        ctx.setLineDash(sea ? [4, 4] : []);
+        ctx.strokeStyle = 'rgba(12,9,5,0.45)'; ctx.lineWidth += 1.6; ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, e); ctx.stroke(); ctx.lineWidth -= 1.6;
+        ctx.strokeStyle = sea ? 'rgba(160,205,255,0.75)' : 'rgba(255,236,190,0.72)';
+        ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, e); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    // marching orders of own columns: dashed lines that crawl towards the goal
+    for (const R of this.routes) {
+      if (R.pts.length < 2) continue;
+      const pts = R.pts.map(p => this.mapToScreen(p[0], p[1]));
+      const path = () => { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); };
+      ctx.setLineDash([]); ctx.lineWidth = R.sel ? 5 : 4; ctx.strokeStyle = 'rgba(14,10,6,0.55)'; path(); ctx.stroke();
+      ctx.setLineDash([7, 5]); ctx.lineDashOffset = -this.anim * 10;
+      ctx.lineWidth = R.sel ? 2.6 : 2; ctx.strokeStyle = R.rout ? 'rgba(236,150,120,0.95)' : R.sel ? '#ffe9a8' : 'rgba(241,214,154,0.92)'; path(); ctx.stroke();
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
+      const [ex, ey] = pts[pts.length - 1];
+      ctx.beginPath(); ctx.arc(ex, ey, R.sel ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fillStyle = R.rout ? '#e89a7c' : '#f1d69a'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(16,12,6,0.9)'; ctx.stroke();
+    }
     // army badges first: they matter most and claim their space
     const badgeRects = [];
     const rich = z >= 9.5;   // close enough: shield and unit class icon next to the number
+    const small = [];   // far away: columns are drawn as small pennants without numbers
+    if (!showBadges) for (const B of this.badges) if (B.kind === 'col') small.push(B);
     if (showBadges) {
       ctx.font = `700 11px system-ui, sans-serif`;
       // the player's stacks and the biggest armies are placed first; a badge that would cover another one is nudged
       // up or down (or left/right) so that every army stays readable
-      const order = this.badges.slice().sort((a, b) => (b.mine - a.mine) || (b.hero - a.hero) || (parseInt(b.text.replace(/\D/g, '')) - parseInt(a.text.replace(/\D/g, ''))));
+      const order = this.badges.slice().sort((a, b) => (b.sel - a.sel) || (b.mine - a.mine) || ((b.kind === 'col') - (a.kind === 'col')) || (b.hero - a.hero) || (parseInt(b.text.replace(/\D/g, '')) - parseInt(a.text.replace(/\D/g, ''))));
       const placed = [];
+      // battle markers keep their place: the badges of the armies that fight there move aside
+      for (const Bt of this.battles) { const [x, y] = this.mapToScreen(Bt.x, Bt.y); placed.push([x - 15, y - 15, x + 15, y + 15]); }
       const hit = (x0, y0, x1, y1) => placed.some(r => x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]);
       for (const B of order) {
         const [bx, by] = this.mapToScreen(B.x, B.y);
         if (bx < -40 || bx > this.w + 40 || by < -20 || by > this.h + 20) continue;
         const tw = ctx.measureText(B.text).width;
-        const w = rich ? tw + 38 : Math.max(18, tw + 10) + (B.hero ? 12 : 0), h = rich ? 18 : 15;
+        const w = (rich ? tw + 38 : Math.max(18, tw + 10) + (B.hero ? 12 : 0)) + (B.kind === 'col' ? 7 : 0), h = rich ? 18 : 15;
         // candidate spots: the province itself, then rings around it (rows above / below, columns left / right);
         // the first free one wins, otherwise the one that covers the least of the badges already placed
         let sx = bx, sy = by, best = Infinity;
@@ -369,31 +415,91 @@ export class MapView {
       // a badge pushed away from its province keeps a thin line back to it
       ctx.lineWidth = 1.2;
       for (const [B, sx, sy, w, h, bx, by] of badgeRects) {
-        if (Math.hypot(sx - bx, sy - by) < h * 0.9) continue;
-        ctx.strokeStyle = 'rgba(16,12,6,0.75)'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(sx, sy); ctx.stroke();
-        ctx.fillStyle = B.color; ctx.beginPath(); ctx.arc(bx, by, 2.4, 0, Math.PI * 2); ctx.fill();
+        const col = B.kind === 'col';
+        if (!col && Math.hypot(sx - bx, sy - by) < h * 0.9) continue;
+        if (Math.hypot(sx - bx, sy - by) >= h * 0.6) { ctx.strokeStyle = 'rgba(16,12,6,0.75)'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(sx, sy); ctx.stroke(); }
+        ctx.fillStyle = B.color; ctx.beginPath(); ctx.arc(bx, by, col ? 3 : 2.4, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(16,12,6,0.9)'; ctx.stroke();
       }
       ctx.font = `700 11px system-ui, sans-serif`;
-      for (const [B, sx, sy, w, h] of badgeRects) {
+      for (const [B, sx, sy, w0, h] of badgeRects) {
+        const col = B.kind === 'col', w = col ? w0 - 7 : w0;
+        const right = !B.dir || B.dir[0] >= 0, cx = col ? sx + (right ? -3.5 : 3.5) : sx;   // room for the pennant
+        if (B.sel) { ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,240,190,0.55)'; ctx.beginPath(); ctx.roundRect(cx - w / 2 - 2, sy - h / 2 - 2, w + 4, h + 4, 6); ctx.stroke(); }
+        ctx.globalAlpha = B.state === 'rout' ? 0.72 : 1;
         ctx.fillStyle = B.mine ? 'rgba(22,19,14,0.92)' : 'rgba(62,16,12,0.88)';
         ctx.strokeStyle = B.color; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.roundRect(sx - w / 2, sy - h / 2, w, h, 4); ctx.fill(); ctx.stroke();
+        ctx.setLineDash(B.state === 'rout' ? [3, 2] : []);
+        ctx.beginPath(); ctx.roundRect(cx - w / 2, sy - h / 2, w, h, 4); ctx.fill(); ctx.stroke();
+        ctx.setLineDash([]);
+        if (col) {   // a pennant points where the column marches (a square flag when it stands still)
+          const px = right ? cx + w / 2 : cx - w / 2, dx = right ? 1 : -1;
+          ctx.beginPath();
+          if (B.state === 'march' || B.state === 'rout') { ctx.moveTo(px, sy - h / 2 + 2); ctx.lineTo(px + dx * 7, sy); ctx.lineTo(px, sy + h / 2 - 2); }
+          else { ctx.moveTo(px, sy - h / 2 + 2); ctx.lineTo(px + dx * 6, sy - h / 2 + 2); ctx.lineTo(px + dx * 6, sy + 1); ctx.lineTo(px, sy + 1); }
+          ctx.closePath(); ctx.fillStyle = B.color; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(16,12,6,0.9)'; ctx.stroke();
+        }
+        this.hits.push({ kind: B.kind, id: B.id, prov: B.prov, x0: sx - w0 / 2 - 3, y0: sy - h / 2 - 4, x1: sx + w0 / 2 + 3, y1: sy + h / 2 + 4 });
         if (rich) {
-          const x0 = sx - w / 2;
+          const x0 = cx - w / 2;
           const sh = this.shieldImg && this.shieldImg[B.f], ci = this.classImg && this.classImg[B.cls];
           if (sh && sh.complete && sh.naturalWidth) ctx.drawImage(sh, x0 + 2.5, sy - 7.6, 13.5, 15.2);
           if (ci && ci.complete && ci.naturalWidth) ctx.drawImage(ci, x0 + 17.5, sy - 6.5, 13, 13);
           ctx.textAlign = 'left'; ctx.fillStyle = '#f3e7c9'; ctx.fillText(B.text, x0 + 33, sy + 0.5); ctx.textAlign = 'center';
-          if (B.hero) drawStar(ctx, sx + w / 2 - 1, sy - h / 2 + 1, 5.2, B.wounded ? '#9a8f7a' : '#f2c95c', true);
+          if (B.hero) drawStar(ctx, cx + w / 2 - 1, sy - h / 2 + 1, 5.2, B.wounded ? '#9a8f7a' : '#f2c95c', true);
         } else {
-          let tx = sx;
-          if (B.hero) { drawStar(ctx, sx - w / 2 + 8, sy, 4.6, B.wounded ? '#9a8f7a' : '#f2c95c'); tx += 6; }
+          let tx = cx;
+          if (B.hero) { drawStar(ctx, cx - w / 2 + 8, sy, 4.6, B.wounded ? '#9a8f7a' : '#f2c95c'); tx += 6; }
           ctx.fillStyle = '#f3e7c9'; ctx.fillText(B.text, tx, sy + 0.5);
         }
+        if (B.state === 'battle') drawSwords(ctx, cx - w / 2 + 1, sy - h / 2 + 1, 4.2, '#ffd27a');
+        ctx.globalAlpha = 1;
       }
     }
+    // far away: small pennants for the columns
+    for (const B of small) {
+      const [sx, sy] = this.mapToScreen(B.x, B.y);
+      if (off(sx, sy, 10)) continue;
+      const right = !B.dir || B.dir[0] >= 0, dx = right ? 1 : -1;
+      ctx.beginPath(); ctx.moveTo(sx, sy + 4); ctx.lineTo(sx, sy - 9); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(16,12,6,0.9)'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx, sy - 9); ctx.lineTo(sx + dx * 9, sy - 6); ctx.lineTo(sx, sy - 3); ctx.closePath();
+      ctx.fillStyle = B.color; ctx.fill(); ctx.lineWidth = 1; ctx.stroke();
+      if (B.sel) { ctx.beginPath(); ctx.arc(sx, sy - 3, 9, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = '#ffe9a8'; ctx.stroke(); }
+      this.hits.push({ kind: 'col', id: B.id, cx: sx, cy: sy - 4, r: 11 });
+    }
+    // battles: crossed swords with a ring that shows the time left
+    for (const Bt of this.battles) {
+      const [sx, sy] = this.mapToScreen(Bt.x, Bt.y);
+      if (off(sx, sy, 20)) continue;
+      const r = showBadges ? 11 : 8.5;
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fillStyle = Bt.done ? 'rgba(40,34,26,0.92)' : 'rgba(78,16,10,0.94)'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = Bt.mine ? '#f1d69a' : '#d0644a'; ctx.stroke();
+      if (!Bt.done) {
+        ctx.beginPath(); ctx.arc(sx, sy, r + 3.2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Bt.frac);
+        ctx.lineWidth = 2.6; ctx.strokeStyle = 'rgba(232,197,111,0.95)'; ctx.stroke();
+      }
+      drawSwords(ctx, sx - r * 0.62, sy - r * 0.62, r * 1.24, Bt.done ? '#b9ac90' : '#f8e9c6');
+      this.hits.push({ kind: 'battle', id: Bt.id, cx: sx, cy: sy, r: r + 9 });
+    }
   }
+}
+
+// two crossed swords in a square (x, y: top left corner, s: size)
+function drawSwords(ctx, x, y, s, col) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  const blade = (x0, y0, x1, y1, gx, gy) => {
+    ctx.lineWidth = Math.max(1.4, s * 0.16); ctx.strokeStyle = 'rgba(16,12,6,0.85)';
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.lineWidth = Math.max(0.9, s * 0.09); ctx.strokeStyle = col;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.lineWidth = Math.max(1, s * 0.11);
+    ctx.beginPath(); ctx.moveTo(gx - s * 0.13, gy + s * 0.13 * (x1 > x0 ? -1 : 1)); ctx.lineTo(gx + s * 0.13, gy - s * 0.13 * (x1 > x0 ? -1 : 1)); ctx.stroke();
+  };
+  blade(x + s * 0.12, y + s * 0.12, x + s * 0.88, y + s * 0.88, x + s * 0.72, y + s * 0.72);
+  blade(x + s * 0.88, y + s * 0.12, x + s * 0.12, y + s * 0.88, x + s * 0.28, y + s * 0.72);
+  ctx.restore();
 }
 
 function drawStar(ctx, x, y, r, col, outline) {

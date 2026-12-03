@@ -1,6 +1,7 @@
 // Game rules: chapters (scenarios), months as turns, economy, manpower, Moc (magic power), armies, terrain, battles with heroes,
 // warren magic, assassinations, the Deck of Dragons, chapter events, goals, wars, truces and alliances.
-import { FACTIONS, HEROES, CHAPTERS, CARDS, UCLASS, UNITS, MIXES } from './lore.js';
+import { FACTIONS, HEROES, CHAPTERS, CARDS, UCLASS, UNITS, MIXES, hform } from './lore.js';
+import { installField, TRAIN_S } from './field.js';
 
 export const COST = { recruit: 12, upkeep: 0.3, inc: 0.04 };
 export const TERRAIN_DEF = { plains: 1, forest: 1.15, hills: 1.25, mountains: 1.5, desert: 1.1, steppe: 1, swamp: 1.2, jungle: 1.25, tundra: 1.1, ice: 1.4 };
@@ -71,6 +72,7 @@ export class Game {
     this.UT = UT;
     this.U = UKEYS.map(id => ({ id, ...UNITS[id], C: UCLASS[UNITS[id].c] }));
     this.uidx = Object.fromEntries(UKEYS.map((id, u) => [id, u]));
+    this.cols = []; this.battles = []; this.time = 0; this.turn = 0;
   }
 
   // ---------------------------------------------------------------- setup
@@ -79,6 +81,7 @@ export class Game {
   newGame(chapterId, playerKey, seed = Date.now() % 1e9, diff = 1) {
     const ch = this.chapter(chapterId), N = this.N, P = this.P, fx = this.fidx;
     this.ch = ch; this.chId = ch.id; this.turn = 0; this.player = fx[playerKey]; this.diff = diff; this.dOn = false;
+    this.cols = []; this.battles = [];
     this.seed = seed; this.rng = mulberry32(seed); const rng = this.rng;
     this.active = Uint8Array.from(P.map(p => ch.focus.includes(p.k) ? 1 : 0));
     this.adj = this.fullAdj.map((l, i) => this.active[i] ? l.filter(j => this.active[j]) : []);
@@ -151,6 +154,7 @@ export class Game {
     this.dOn = true;   // the difficulty modifiers apply from here on (not to the economy normalisation above)
     const e = this.economy(this.player); if (this.cs[this.player]) this.cs[this.player].manpower = Math.round(e.mpCap * 0.5);
     this.fired = {}; this.log = []; this.result = null; this.offers = [];
+    this.initField();
     this.emit('start');
   }
   bfsOrder(root, limit = 1e9) {
@@ -214,8 +218,8 @@ export class Game {
     let h = this.heroes.find(x => x.key === key);
     const loc = this.nearestOwned(this.placeProv(place), f);
     if (loc < 0) return null;
-    if (h) { if (h.dead || h.gone) return null; h.loc = loc; h.f = f; return h; }
-    h = { key, f, loc, wound: 0, dead: false, gone: false, cd: 0, cast: -1, moved: -1, atkB: 0 };
+    if (h) { if (h.dead || h.gone) return null; h.loc = loc; h.f = f; h.col = 0; return h; }
+    h = { key, f, loc, wound: 0, dead: false, gone: false, cd: 0, cast: -1, moved: -1, atkB: 0, col: 0 };
     this.heroes.push(h);
     return h;
   }
@@ -253,6 +257,7 @@ export class Game {
       inc += this.provIncome(i); pop += this.P[i].p; units += this.army[i]; provs++;
       if (this.army[i]) { const b = i * UT; for (let u = 0; u < UT; u++) { const c = this.ut[b + u]; if (c) { upw += c * this.U[u].C.upk; if (this.U[u].c === 'mag') mages += c; } } }
     }
+    for (const c of this.cols) if (c.k === k) for (const [u, n] of c.list) { units += n; upw += n * this.U[u].C.upk; if (this.U[u].c === 'mag') mages += n; }
     const T = this.T(k), mp = T.mpMul || 1;
     const upkeep = T.noUpkeep ? 0 : upw * (this.cs[k].nu || 0) * COST.upkeep * (T.upkeepMul || 1);
     let mocRegen = (T.mocBase || 0) + mages * 0.1;
@@ -268,10 +273,11 @@ export class Game {
     for (let i = 0; i < this.N; i++) { const a = this.owner[i]; if (a === this.INACTIVE) continue; for (const j of this.adj[i]) { const b = this.owner[j]; if (a !== b) s[a].add(b); } }
     return s;
   }
-  power(k) { if (this._pow) return this._pow[k]; let u = 0; for (let i = 0; i < this.N; i++) if (this.owner[i] === k) u += this.army[i]; return u * this.quality(k); }
+  power(k) { if (this._pow) return this._pow[k]; let u = 0; for (let i = 0; i < this.N; i++) if (this.owner[i] === k) u += this.army[i]; for (const c of this.cols) if (c.k === k) u += total(c.list); return u * this.quality(k); }
   cachePower() {
     const u = new Float64Array(this.K);
     for (let i = 0; i < this.N; i++) u[this.owner[i]] += this.army[i];
+    for (const c of this.cols) u[c.k] += total(c.list);
     for (let k = 0; k < this.K; k++) u[k] *= this.quality(k);
     this._pow = u;
   }
@@ -330,8 +336,8 @@ export class Game {
     for (let u = 0; u < UT; u++) { const c = this.ut[b + u] * (1 + 0.15 * this.U[u].C.atk); if (c > bc) { bc = c; best = u; } }
     return best;
   }
-  troopAtk(k, list, to, noMagic, sea) {
-    const P = this.P[to], town = P.kind === 'city' || P.kind === 'town', open = OPEN.has(P.t), rough = ROUGH.has(P.t);
+  troopAtk(k, list, to, noMagic, sea, field = false) {
+    const P = this.P[to], town = !field && (P.kind === 'city' || P.kind === 'town'), open = OPEN.has(P.t), rough = ROUGH.has(P.t);
     let s = 0;
     for (const [u, c] of list) {
       const U = this.U[u], cl = U.c;
@@ -349,6 +355,19 @@ export class Game {
     let s = 0;
     for (let u = 0; u < UT; u++) {
       const c = this.ut[b + u]; if (!c) continue;
+      const U = this.U[u], cl = U.c;
+      let m = U.C.def;
+      if (cl === 'hvy' && town) m *= 1.2;
+      else if (cl === 'rng' && (high || town)) m *= 1.2;
+      else if (cl === 'mag' && noMagic) m *= 0.5;
+      s += c * m;
+    }
+    return s * this.cs[k].nd;
+  }
+  troopDefL(k, list, i, noMagic) {   // defence of troops in the field (a column) standing in province i
+    const P = this.P[i], town = P.kind === 'city' || P.kind === 'town', high = HIGH.has(P.t);
+    let s = 0;
+    for (const [u, c] of list) {
       const U = this.U[u], cl = U.c;
       let m = U.C.def;
       if (cl === 'hvy' && town) m *= 1.2;
@@ -380,10 +399,11 @@ export class Game {
   H(h) { return HEROES[h.key]; }
   heroByKey(key) { return this.heroes.find(h => h.key === key); }
   heroUp(h) { return h && !h.dead && !h.gone; }
+  hf(h, m, f, p) { return hform(h.key, m, f, p); }   // the word form that agrees with the hero (masculine, feminine, plural)
   wounded(h) { return h.wound > this.turn; }
   heroesOf(k) { return this.heroes.filter(h => h.f === k && this.heroUp(h)); }
-  heroesAt(i, k) { return this.heroes.filter(h => h.loc === i && this.heroUp(h) && (k === undefined || h.f === k)); }
-  canHeroMove(h) { return this.heroUp(h) && h.moved !== this.turn; }
+  heroesAt(i, k) { return this.heroes.filter(h => h.loc === i && !h.col && this.heroUp(h) && (k === undefined || h.f === k)); }
+  canHeroMove(h) { return this.heroUp(h) && !h.col; }
   noMagicAt(i, heroes) { return !!this.P[i].ot || heroes.some(h => this.H(h).otataral && this.heroUp(h)); }
   heroBonus(list, side, siege, noMagic) {
     let pct = 0, flat = 0, drag = false;
@@ -400,7 +420,7 @@ export class Game {
   heroFate(h, why) {   // a hero on the losing side of a battle (or hit by an assassin)
     const S = this.H(h);
     const death = this.rng() < (S.hardy ? HERO_DEATH / 2 : HERO_DEATH);
-    if (death && S.reborn) { h.atkB += 0.06; h.wound = this.turn + 2; this.note(`${S.name} ginie… i powstaje znów, silniejszy niż przedtem.`, [h.f]); return 'reborn'; }
+    if (death && S.reborn) { h.atkB += 0.06; h.wound = this.turn + 2; this.note(`${S.name} ${this.hf(h, 'ginie… i powstaje znów, silniejszy', 'ginie… i powstaje znów, silniejsza', 'giną… i powstają znów, silniejsi')} niż przedtem.`, [h.f]); return 'reborn'; }
     if (death && !S.immortal) { this.killHero(h, why); return 'dead'; }
     h.wound = this.turn + 1 + WOUND_TURNS;
     return 'wounded';
@@ -408,7 +428,7 @@ export class Game {
   killHero(h, why) {
     if (!this.heroUp(h)) return;
     h.dead = true;
-    this.note(`${this.H(h).name} ginie${why ? ' – ' + why : ''}.`, [h.f]);
+    this.note(`${this.H(h).name} ${this.hf(h, 'ginie', 'ginie', 'giną')}${why ? ' – ' + why : ''}.`, [h.f]);
     this.emit('heroDead', h);
   }
 
@@ -453,79 +473,10 @@ export class Game {
     if (n <= 0) return 0;
     c.gold -= n * cost; c.manpower -= n;
     if (u >= 0) this.addU(i, u, n, true); else this.addList(i, split(c.rmix, n), true);
+    this.trainUntil[i] = this.time + TRAIN_S;
     return n;
   }
   movable(i) { return Math.max(0, this.army[i] - this.locked[i]); }
-  canMove(from, to) {
-    const k = this.owner[from];
-    if (from === to || !this.adj[from].includes(to)) return false;
-    const t = this.owner[to];
-    return t === k || this.hostile(k, t);
-  }
-  move(from, to, n, heroKeys = [], list = null) {   // list: [[unitType, count], ...] to send exactly those troops
-    const k = this.owner[from];
-    if (list) n = total(list);
-    n = Math.max(0, Math.min(n, this.movable(from)));
-    const heroes = heroKeys.map(x => this.heroByKey(x)).filter(h => h && h.f === k && h.loc === from && this.canHeroMove(h));
-    if (!this.canMove(from, to)) return null;
-    const t = this.owner[to];
-    if (t === k) {
-      if (n <= 0 && !heroes.length) return null;
-      const L = n > 0 ? this.takeMove(from, n, list) : [];
-      this.addList(to, L, true);
-      for (const h of heroes) { h.loc = to; h.moved = this.turn; }
-      return { type: 'move', n: total(L), heroes: heroes.map(h => h.key) };
-    }
-    if (n <= 0) return null;
-    return this.battle(from, to, n, heroes, list);
-  }
-  battle(from, to, n, heroes, list = null) {
-    const A = this.owner[from], B = this.owner[to], rng = this.rng;
-    const dh = this.heroesAt(to, B);
-    const L = this.takeMove(from, n, list);
-    n = total(L);
-    if (n <= 0) return null;
-    const sent = L.map(e => e.slice());
-    const att = this.attack(from, to, n, heroes, L) * (0.8 + rng() * 0.4);
-    const def = this.defense(to, heroes) * (0.8 + rng() * 0.4);
-    const dragA = heroes.some(h => this.H(h).dragnipur && !this.wounded(h)), dragB = dh.some(h => this.H(h).dragnipur && !this.wounded(h));
-    const lmA = (this.T(A).lossMul || 1) * (dragB ? 1.3 : 1), lmB = (this.T(B).lossMul || 1) * (dragA ? 1.3 : 1);
-    const defUnits = this.army[to], defComp = this.comp(to);
-    for (const h of heroes) h.moved = this.turn;
-    let res; const fates = [];
-    if (att > def) {
-      const lossA = Math.max(0, Math.min(n - 1, Math.round(n * 0.35 * def / att * lmA)));
-      const lostA = this.cutList(L, lossA);
-      const retreat = Math.floor(defUnits * 0.25);
-      const back = this.adj[to].filter(j => this.owner[j] === B && j !== to);
-      const bj = back.length ? back[Math.floor(rng() * back.length)] : -1;
-      let fled = [];
-      if (retreat > 0 && bj >= 0) { fled = split(defComp, retreat, defComp); this.addList(bj, fled); }
-      for (const h of dh) {
-        const f = this.heroFate(h, 'poległ w obronie: ' + this.P[to].n); fates.push([h.key, f]);
-        if (this.heroUp(h)) { h.loc = bj >= 0 ? bj : this.refuge(to, B); if (h.loc < 0) this.killHero(h, 'pojmany'); }
-      }
-      const fm = new Map(fled), lostB = defComp.map(([u, c]) => [u, c - (fm.get(u) || 0)]).filter(([, c]) => c > 0);
-      this.clearProv(to);
-      this.addList(to, L, true);
-      for (const h of heroes) h.loc = to;
-      this.conquer(to, A, B);
-      res = { type: 'win', lossA, lossB: defUnits - total(fled), lostA, lostB, fled: total(fled) };
-    } else {
-      const lossA = Math.min(n, Math.round(n * (0.4 + rng() * 0.3) * lmA));
-      const lossB = Math.min(defUnits, Math.round(defUnits * 0.35 * att / Math.max(def, 0.01) * lmB));
-      const lostA = this.cutList(L, lossA);
-      this.addList(from, L, true);   // the survivors fall back, spent for this month
-      const lostB = this.removeN(to, lossB);
-      for (const h of heroes) fates.push([h.key, this.heroFate(h, 'poległ w ataku na: ' + this.P[to].n)]);
-      res = { type: 'loss', lossA, lossB: total(lostB), lostA, lostB };
-    }
-    Object.assign(res, { from, to, a: A, b: B, n, fates, heroes: heroes.map(h => h.key), sent, defComp, defHeroes: dh.map(h => h.key) });
-    const w = this.wars[this.key(A, B)];
-    if (w) { w.lost[A] = (w.lost[A] || 0) + res.lossA; w.lost[B] = (w.lost[B] || 0) + res.lossB; }
-    this.emit('battle', res);
-    return res;
-  }
   refuge(i, k) { for (const v of this.bfsOrder(i)) if (v !== i && this.owner[v] === k) return v; return -1; }
   conquer(i, A, B) {
     this.owner[i] = A; this.held[i] = 0;
@@ -549,6 +500,7 @@ export class Game {
     for (let k = 0; k < this.K; k++) this.cs[k].allies = this.cs[k].allies.filter(x => x !== B);
     c.allies = [];
     for (const h of this.heroesOf(B)) { h.dead = true; }
+    for (const c of this.cols.slice()) if (c.k === B) this.removeCol(c);
     this.note(`${this.fname(B)} przestaje istnieć – pokonane przez: ${this.fname(by)}.`, [B, by]);
     this.emit('eliminated', { f: B, by });
   }
@@ -556,7 +508,8 @@ export class Game {
   // ---------------------------------------------------------------- magic
   mageOk(h) { return this.heroUp(h) && !this.wounded(h) && (this.H(h).magic || 0) > 0; }
   spellBlocked(h) {
-    if (!this.mageOk(h)) return 'Mag jest ranny lub niedostępny.';
+    if (!this.mageOk(h)) return `${this.H(h).name}: ${this.hf(h, 'ranny lub niedostępny', 'ranna lub niedostępna', 'ranni lub niedostępni')}.`;
+    if (h.col) return `${this.H(h).name} ${this.hf(h, 'maszeruje', 'maszeruje', 'maszerują')} z armią – czary rzuca się tylko z prowincji.`;
     if (h.cast === this.turn) return 'Ten mag rzucił już czar w tym miesiącu.';
     if (this.noMagicAt(h.loc, this.heroesAt(h.loc).filter(x => x !== h))) return 'Otataral tłumi tu magię.';
     return null;
@@ -587,14 +540,15 @@ export class Game {
       const n = Math.min(this.movable(h.loc), opts.n !== undefined ? opts.n : 8 + 2 * H.magic, 8 + 2 * H.magic);
       const others = (opts.heroes || []).map(x => this.heroByKey(x)).filter(x => x && x.f === k && x.loc === h.loc && x !== h && this.canHeroMove(x));
       const L = this.takeMove(h.loc, n, null);
-      this.addList(target, L, true);
+      this.syncLock(h.loc);
+      this.addList(target, L);
       for (const x of [h, ...others]) { x.loc = target; x.moved = this.turn; }
       res.n = total(L);
     } else if (sp === 'heal') {
       const healed = this.heroesAt(target, k).filter(x => this.wounded(x));
       for (const x of healed) x.wound = 0;
       const add = Math.round(2 + 0.6 * H.magic);
-      this.addMix(target, k, add, true);
+      this.addMix(target, k, add, true); this.trainUntil[target] = this.time + TRAIN_S;
       res.add = add; res.healed = healed.map(x => x.key);
     }
     this.emit('spell', res);
@@ -743,8 +697,7 @@ export class Game {
       }
       c.buffs = c.buffs.filter(b => b.until > this.turn + 1);
     }
-    for (let i = 0; i < this.N; i++) { this.locked[i] = 0; if (this.held[i] < 999) this.held[i]++; }
-    this.lockT.fill(0);
+    for (let i = 0; i < this.N; i++) if (this.held[i] < 999) this.held[i]++;
     for (let k = 0; k < this.K; k++) for (const o in this.cs[k].relations) {
       const r = this.cs[k].relations[o]; if (r > 0) this.cs[k].relations[o] = r - 0.25; else if (r < 0) this.cs[k].relations[o] = Math.min(0, r + 0.3);
     }
@@ -753,6 +706,7 @@ export class Game {
   shrinkArmy(k, n) {
     const provs = this.provincesOf(k).filter(i => this.army[i] > 0).sort((a, b) => this.army[b] - this.army[a]);
     for (const i of provs) { if (n <= 0) break; const d = Math.min(n, Math.ceil(this.army[i] * 0.3)); this.removeN(i, d, false); n -= d; }
+    for (const c of this.cols) { if (n <= 0) break; if (c.k !== k) continue; const d = Math.min(n, Math.ceil(total(c.list) * 0.3)); this.cutList(c.list, d); c.list = c.list.filter(e => e[1] > 0); n -= d; }
   }
 
   // ---------------------------------------------------------------- chapter events
@@ -789,6 +743,7 @@ export class Game {
         case 'buff': ok = this.cs[f].alive; if (ok) this.cs[f].qb += e.quality; break;
         case 'plague': {
           for (let i = 0; i < this.N; i++) if (this.P[i].k === e.continent && this.army[i] > 0) this.removeN(i, Math.round(this.army[i] * e.loss), false);
+          for (const c of this.cols) if (this.P[this.colProv(c)].k === e.continent) { this.cutList(c.list, Math.round(total(c.list) * e.loss)); c.list = c.list.filter(x => x[1] > 0); }
           if (e.kill) { const h = this.heroByKey(e.kill); if (this.heroUp(h)) { h.dead = true; this.emit('heroDead', h); } }
           break;
         }
@@ -856,7 +811,7 @@ export class Game {
       }
       case 'assassinate': {
         const hs = this.heroesOf(f).filter(h => !this.wounded(h));
-        if (hs.length) { const h = hs[Math.floor(rng() * hs.length)]; h.wound = this.turn + 5; out = `${this.H(h).name} zostaje ciężko ranny.`; } else out = 'Nóż trafia w pustkę.';
+        if (hs.length) { const h = hs[Math.floor(rng() * hs.length)]; h.wound = this.turn + 5; out = `${this.H(h).name} ${this.hf(h, 'zostaje ciężko ranny', 'zostaje ciężko ranna', 'zostają ciężko ranni')}.`; } else out = 'Nóż trafia w pustkę.';
         break;
       }
       case 'hounds': { let lost = 0; for (const i of big.slice(0, 2)) { const d = Math.min(this.army[i], 6); this.removeN(i, d); lost += d; } out = `Ogary rozszarpują ${lost} oddz.`; break; }
@@ -924,18 +879,19 @@ export class Game {
   save() {
     const ut = [];
     for (let x = 0; x < this.ut.length; x++) if (this.ut[x]) ut.push([Math.floor(x / UT), UKEYS[x % UT], this.ut[x]]);
-    return JSON.stringify({ v: 1, ch: this.chId, seed: this.seed, turn: this.turn, player: this.F[this.player].key, diff: this.diff, owner: Array.from(this.owner),
+    return JSON.stringify({ v: 2, ch: this.chId, seed: this.seed, turn: this.turn, player: this.F[this.player].key, diff: this.diff, owner: Array.from(this.owner),
       army: Array.from(this.army), ut, fort: Array.from(this.fort), held: Array.from(this.held), cs: this.cs, wars: this.wars, heroes: this.heroes, fired: this.fired,
-      log: this.log.slice(-80), rs: Math.floor(this.rng() * 1e9) });
+      log: this.log.slice(-80), rs: Math.floor(this.rng() * 1e9), field: this.saveField() });
   }
   load(str) {
-    const s = JSON.parse(str); if (s.v !== 1 || s.owner.length !== this.N || !this.chapter(s.ch)) return false;
+    const s = JSON.parse(str); if ((s.v !== 1 && s.v !== 2) || s.owner.length !== this.N || !this.chapter(s.ch)) return false;
     const ch = this.chapter(s.ch);
     this.ch = ch; this.chId = ch.id; this.seed = s.seed; this.rng = mulberry32(s.rs || s.seed); this.turn = s.turn; this.player = this.fidx[s.player];
     this.diff = s.diff === undefined ? 1 : s.diff; this.dOn = true;
     this.active = Uint8Array.from(this.P.map(p => ch.focus.includes(p.k) ? 1 : 0));
     this.adj = this.fullAdj.map((l, i) => this.active[i] ? l.filter(j => this.active[j]) : []);
     this.owner = Int16Array.from(s.owner); this.held = Int16Array.from(s.held);
+    this.cols = []; this.battles = [];
     this.locked = new Int32Array(this.N); this.cs = s.cs; this.wars = s.wars; this.heroes = s.heroes; this.fired = s.fired || {}; this.log = s.log || [];
     this.setupMixes();
     this.army = new Int32Array(this.N); this.ut = new Int32Array(this.N * UT); this.lockT = new Int32Array(this.N * UT);
@@ -944,7 +900,12 @@ export class Game {
     else s.army.forEach((c, i) => { if (c > 0) this.addMix(i, this.owner[i], c); });
     this.sworn = {}; for (const [a, b] of ch.sworn || []) this.sworn[this.key(this.fidx[a], this.fidx[b])] = 1;
     this.chWars = {}; for (const [a, b] of ch.wars || []) this.chWars[this.key(this.fidx[a], this.fidx[b])] = 1;
+    for (const h of this.heroes) if (h.col === undefined) h.col = 0;
     this.result = null; this.offers = [];
+    this.loadField(s.v === 2 ? s.field : null);   // a save from version 0.1 starts at the beginning of its month
+    if (s.v === 1) for (const h of this.heroes) h.col = 0;
     this.emit('start'); return true;
   }
 }
+
+installField(Game, { split, TERRAIN_DEF });

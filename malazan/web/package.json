@@ -1,7 +1,7 @@
 {
   "name": "ksiega-poleglych",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "build": "node tools/embed.mjs && esbuild src/main.js --bundle --minify --format=iife --target=es2019 --outfile=dist/game.js && cp index.html dist/",

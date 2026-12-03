@@ -71,7 +71,7 @@ try {
   }
   window.addEventListener('resize', () => { V.resize(); V.dirty = true; });
 
-  // ---------------- render loop: renders only when something changed (or while targets pulse);
+  // ---------------- render loop: advances the game clock and renders only when something changed;
   // in the main menu the camera drifts slowly over the world, back and forth
   let last = performance.now(), dir = 1, userTouched = -1e9;
   function frame(t) {
@@ -83,7 +83,11 @@ try {
       if (V.cx >= X1) { V.cx = X1; dir = -1; } else if (V.cx <= X0) { V.cx = X0; dir = 1; }
       V.clamp(); V.dirty = true;
     }
-    if (V.dirty || ui.moveFrom >= 0 || ui.target) V.render(t / 1000);
+    ui.tick(dt, t);
+    // the WebGL layer only when the view or the provinces changed (or highlights pulse); armies, routes and battles
+    // live on the 2D overlay, which is cheap to redraw on its own
+    if (V.dirty || ui.pulse()) V.render(t / 1000);
+    else if (V.odirty) { V.drawOverlay(); V.odirty = false; }
   }
   V.focus(95, 85, V.worldZoom(2.2));
   requestAnimationFrame(frame);
