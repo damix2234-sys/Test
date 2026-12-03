@@ -4,3 +4,5 @@ node_modules/
 **/build/
 **/local.properties
 dominium/data/raw/
+malazan/data/raw/
+malazan/data/preview.png
